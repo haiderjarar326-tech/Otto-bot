@@ -1,82 +1,89 @@
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
 
-// Aapki di hui exact API Key aur Model configuration
-const GEMINI_API_KEY = "AQ.Ab8RN6JiQ-81f7ZTnXody5AILPU34bvfX-EK7SyEBSU7S2XmFg";
-const MODEL_NAME = "gemini-flash-latest";
+console.log("Bot starting process... Please wait.");
 
-// Gemini AI ko initialize karein
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-
-// WhatsApp Client Setup (Puppeteer args handles cloud deployment crashes)
+// 1. WhatsApp Client ka mukammal setup Render server ke liye
 const client = new Client({
     authStrategy: new LocalAuth(),
     puppeteer: {
-        args: ['--no-sandbox', '--disable-setuid-sandbox']
+        headless: true,
+        args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--disable-accelerated-2d-canvas',
+            '--no-first-run',
+            '--no-zygote',
+            '--single-process'
+        ],
+        // Ye line Render par Chrome ko dhoondhne mein madad karegi
+        executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/usr/bin/google-chrome',
     }
 });
 
-// Logs mein QR Code display karne ke liye
+// 2. QR Code generate karne ka event (Jab bot login ke liye tayar ho)
 client.on('qr', (qr) => {
-    console.log('--- SCREENSHOT THIS QR CODE AND SCAN IT ---');
+    console.log('\n==================================================');
+    console.log('👉 SCAN THIS QR CODE WITH YOUR WHATSAPP TO CONNECT 👈');
+    console.log('==================================================\n');
     qrcode.generate(qr, { small: true });
 });
 
-// Jab bot active ho jaye
+// 3. Jab WhatsApp kamyabi se connect ho jaye (Ready Event)
 client.on('ready', () => {
-    console.log('OTO Elevators Bot is fully operational and Online!');
+    console.log('\n==================================================');
+    console.log('🎉 SUCCESS: WhatsApp Bot is Ready and Connected! 🎉');
+    console.log('==================================================\n');
 });
 
-// Incoming Messages handle karne ka main function
+// 4. Authenticated hone par message
+client.on('authenticated', () => {
+    console.log('Authentication successful! Loading sessions...');
+});
+
+// 5. Agar auth fail ho jaye to error log
+client.on('auth_failure', (msg) => {
+    console.error('Authentication failure, resetting session...', msg);
+});
+
+// 6. Jab bot disconnect ho jaye
+client.on('disconnected', (reason) => {
+    console.log('Client was logged out or disconnected:', reason);
+});
+
+// 7. Message receiving aur auto-reply ka mukammal system
 client.on('message', async (msg) => {
-    // Sirf personal chats ke liye (Groups ko ignore karne ke liye)
-    if (msg.from.includes('@g.us')) return;
+    // User ke message ko lowercase (choti ABC) mein convert karna taake matching aasan ho
+    const userMessage = msg.body.toLowerCase().trim();
 
-    try {
-        console.log(`Customer Message: ${msg.body}`);
+    console.log(`Received message from ${msg.from}: ${msg.body}`);
 
-        // Aapke bataye gaye exact model (gemini-flash-latest) ko select kiya hai
-        const model = genAI.getGenerativeModel({ model: MODEL_NAME });
-
-        // OTO Elevators Business Details & Strict Boundaries
-        const systemInstruction = `
-You are the official AI Customer Support Assistant for OTO ELEVATORS Pakistan (Contact: 03399002494).
-Your job is to assist clients professionally using Roman Urdu (Urdu written in English alphabets like: 'Hum high-quality lifts provide karte hain').
-
-Official Business Details of OTO Elevators:
-1. Services & Products:
-   - Passenger Elevators (Residential & Commercial buildings ke liye).
-   - Home Elevators (Gharon mein accessibility aur convenience ke liye).
-   - Bed Elevators (Hospitals aur healthcare facilities ke liye patient transport).
-   - Freight Elevators (Heavy goods aur vazan uthane ke liye).
-   - Observation Elevators (Panoramic views/scenic lifts).
-   - Car Elevators (Gaadiyan/Vehicles lift karne ke liye parking efficiency barhane).
-   - Escalators (Moving staircases busy areas ke liye).
-   - Lift Cabin Decoration & Door Panels (Stylish, safe, aur durable interior designs).
-2. About Company: Provides high-quality, safe, and efficient vertical transportation solutions in Pakistan.
-
-STRICT RULES FOR AI:
-- Rule 1: Always reply politely and shortly in Roman Urdu.
-- Rule 2: Only answer questions directly related to OTO Elevators, lifts, pricing queries, or services mentioned above.
-- Rule 3 (CRITICAL): If the customer asks anything outside of our business (e.g., jokes, general knowledge, weather, politics, or other products), strictly and politely reply with this exact context: "Maazrat, yeh hamare business ke mutabiq nahi hai. Main sirf OTO Elevators ki services ke mutabiq aapki madad kar sakta hoon." Do not answer irrelevant questions at all.
-`;
-
-        const fullPrompt = `${systemInstruction}\n\nUser: ${msg.body}\nAI:`;
-
-        // AI se response generate karwana
-        const result = await model.generateContent(fullPrompt);
-        const response = await result.response;
-        const aiReply = response.text();
-
-        // Customer ko WhatsApp par reply bhej dena
-        await msg.reply(aiReply);
-        console.log(`AI Response Sent: ${aiReply}`);
-
-    } catch (error) {
-        console.error("Galti (Error) hui hai:", error);
+    // Basic Greetings
+    if (userMessage === 'hello' || userMessage === 'hi' || userMessage === 'assalam o alaikum' || userMessage === 'aoa') {
+        await msg.reply('Walaikum Assalam / Hello! Main aapka automated WhatsApp Bot hoon. Main Render par successfully chal raha hoon. Main aapki kya madad kar sakta hoon?');
+    }
+    
+    // Help Command
+    else if (userMessage === '!help' || userMessage === 'help' || userMessage === 'menu') {
+        const menuText = `*🤖 AVAILABLE COMMANDS 🤖*\n\n` +
+                         `1. *Hi / Hello* - Bot se baat shuru karne ke liye.\n` +
+                         `2. *Info* - Bot aur server ki details check karne ke liye.\n` +
+                         `3. *Status* - Yeh dekhne ke liye ke bot active hai ya nahi.\n\n` +
+                         `Aap inme se koi bhi shabd likh kar bhej sakte hain!`;
+        await msg.reply(menuText);
+    }
+    
+    // Bot Info
+    else if (userMessage === 'info') {
+        await msg.reply('ℹ️ *Bot Information*:\n• Engine: whatsapp-web.js\n• Platform: Render Cloud\n• Environment: Node.js Linux');
+    }
+    
+    // Status Check
+    else if (userMessage === 'status') {
+        await msg.reply('🟢 *Status*: Bot bilkul theek kaam kar raha hai aur online hai!');
     }
 });
 
-// Bot initializing start
+// 8. Bot ko completely start/initialize karna
 client.initialize();
